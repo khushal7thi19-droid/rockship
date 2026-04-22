@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flappy Spaceship - Neon Dash</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #050510;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            color: #fff;
+            touch-action: none; /* Prevent default touch actions like scrolling/zooming */
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay Container */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, transparent 0%, rgba(5, 5, 16, 0.4) 100%);
+        }
+
+        /* Scanline Overlay for modern retro feel */
+        #scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0.6;
+        }
+
+        /* Heads Up Display (HUD) */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 30px;
+            font-size: 24px;
+            font-weight: 700;
+            text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+            z-index: 10;
+        }
+
+        /* Screens (Start, Game Over) */
+        .screen {
+            background: rgba(10, 10, 25, 0.6);
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 50px;
+            text-align: center;
+            pointer-events: auto; /* Enable clicks on the menu */
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            transition: opacity 0.4s ease, transform 0.4s ease;
+            transform: translateY(20px);
+            opacity: 0;
+            display: none;
+        }
+
+        .screen.active {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        h1 {
+            font-size: 40px;
+            color: #fff;
+            text-shadow: 0 0 10px #f0f, 0 0 20px #f0f, 0 0 40px #f0f;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        h2 {
+            font-size: 28px;
+            color: #0ff;
+            text-shadow: 0 0 15px #0ff;
+            font-weight: 900;
+        }
+
+        .btn {
+            background: linear-gradient(45deg, transparent, rgba(0, 255, 255, 0.1));
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 22px;
+            font-weight: 700;
+            padding: 15px 50px;
+            border: 2px solid #0ff;
+            border-radius: 12px;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4), inset 0 0 10px rgba(0, 255, 255, 0.2);
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin-top: 15px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .btn:hover::before {
+            left: 100%;
+        }
+
+        .btn:hover, .btn:active {
+            background: rgba(0, 255, 255, 0.2);
+            color: #fff;
+            box-shadow: 0 0 30px #0ff, inset 0 0 20px rgba(255,255,255,0.5);
+            transform: scale(1.08) translateY(-2px);
+        }
+
+        .instructions {
+            font-size: 16px;
+            color: #ccc;
+            margin-top: 15px;
+            letter-spacing: 1px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; text-shadow: 0 0 10px #fff; }
+            100% { opacity: 0.6; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="scanlines"></div>
+
+    <div id="ui-layer">
+        <div id="hud">
+            <div id="scoreDisplay">SCORE: 0</div>
+            <div id="highScoreDisplay">BEST: 0</div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="startScreen" class="screen active">
+            <h1>Flappy<br>Spaceship</h1>
+            <button class="btn" id="startBtn">INITIALIZE</button>
+            <p class="instructions">Tap, Click, or Spacebar to Boost</p>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen">
+            <h1>SYSTEM FAILURE</h1>
+            <h2>SCORE: <span id="finalScore">0</span></h2>
+            <button class="btn" id="restartBtn">REBOOT SYSTEM</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const finalScore = document.getElementById('finalScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Game State Variables
+        let frames = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('flappySpaceshipHighScore') || 0;
+        let currentState = 'START'; // 'START', 'PLAYING', 'GAMEOVER'
+        let speedMultiplier = 1;
+        let speedIncreasedForCurrentScore = false;
+        let screenShakeFrames = 0;
+
+        // Modern Audio Engine using pure Web Audio API
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function playSound(type) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+            
+            if (type === 'jump') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                gainNode.gain.setValueAtTime(0.15, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'score') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.setValueAtTime(800, now + 0.1);
+                gainNode.gain.setValueAtTime(0.1, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(10, now + 0.4);
+                gainNode.gain.setValueAtTime(0.3, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+        }
+
+        // Load Spaceship Image
+        const shipImg = new Image();
+        shipImg.src = 'Gemini_Generated_Image_xwrltzxwrltzxwrl.jpg';
+
+        // Display initial high score
+        highScoreDisplay.innerText = `BEST: ${highScore}`;
+
+        // Dynamic Sizing based on screen
+        let cw, ch;
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            
+            // Scale internal resolution for sharper image (improves screen quality)
+            canvas.width = cw * dpr;
+            canvas.height = ch * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Spaceship {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                // Move ship further left (10% of width) to provide a wider field of view ahead
+                this.x = cw * 0.1; 
+                this.y = ch / 2;
+                this.velocity = 0;
+                // Responsive physics adjusted for a broader feel
+                this.gravity = ch * 0.00035; 
+                this.jumpStrength = ch * -0.007; 
+                // Even smaller relative radius to zoom out further
+                this.radius = Math.min(cw, ch) * 0.015;
+                this.particles = [];
+            }
+
+            jump() {
+                this.velocity = this.jumpStrength;
+                // Spawn engine particles
+                for(let i=0; i<5; i++) {
+                    this.particles.push({
+                        x: this.x - (this.radius * 2), // Moved back to align with image thrusters
+                        y: this.y + (Math.random() * 10 - 5),
+                        vx: -Math.random() * 5 - 2,
+                        vy: Math.random() * 2 - 1,
+                        life: 1.0
+                    });
+                }
+            }
+
+            update() {
+                this.velocity += this.gravity;
+                this.y += this.velocity;
+
+                // Floor/Ceiling collision
+                if (this.y + this.radius >= ch || this.y - this.radius <= 0) {
+                    gameOver();
+                }
+
+                // Update particles
+                for(let i = this.particles.length - 1; i >= 0; i--) {
+                    let p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.05;
+                    if(p.life <= 0) this.particles.splice(i, 1);
+                }
+            }
+
+            draw() {
+                // Draw engine particles
+                ctx.save();
+                this.particles.forEach(p => {
+                    ctx.globalAlpha = Math.max(0, p.life);
+                    ctx.fillStyle = p.life > 0.5 ? '#0ff' : '#f0f';
+                    ctx.beginPath();
+                    let particleRadius = Math.max(0, this.radius * 0.3 * p.life);
+                    ctx.arc(p.x, p.y, particleRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                ctx.restore();
+
+                // Draw spaceship
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Tilt based on velocity
+                let tilt = Math.max(-Math.PI/4, Math.min(Math.PI/4, this.velocity * 0.1));
+                ctx.rotate(tilt);
+
+                if (shipImg.complete && shipImg.naturalHeight !== 0) {
+                    // Draw the provided image, scaled appropriately
+                    let imgWidth = this.radius * 5; 
+                    let imgHeight = this.radius * 2.5;
+                    ctx.drawImage(shipImg, -imgWidth/2, -imgHeight/2, imgWidth, imgHeight);
+                } else {
+                    // Fallback Neon Ship Body
+                    ctx.beginPath();
+                    ctx.moveTo(this.radius * 1.5, 0); // Nose
+                    ctx.lineTo(-this.radius, this.radius); // Bottom wing
+                    ctx.lineTo(-this.radius * 0.5, 0); // Back center
+                    ctx.lineTo(-this.radius, -this.radius); // Top wing
+                    ctx.closePath();
+
+                    // Neon Glow styling
+                    ctx.fillStyle = '#111';
+                    ctx.fill();
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeStyle = '#f0f'; // Neon Magenta
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = '#f0f';
+                    ctx.stroke();
+
+                    // Cockpit
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(this.radius * 0.8, 0);
+                    ctx.lineTo(this.radius * 0.4, -this.radius * 0.4);
+                    ctx.lineTo(-this.radius * 0.2, -this.radius * 0.4);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(0, 255, 255, 0.5)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#0ff'; // Neon Cyan
+                    ctx.lineWidth = 1;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#0ff';
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class PipeManager {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.pipes = [];
+                // Thinner pipes to expand the horizontal space
+                this.width = Math.max(20, cw * 0.03);
+                this.baseGap = ch * 0.30; // Start generous
+                this.baseSpeed = cw * 0.005;
+                // Increase spawn frequency so more pipes are visible at once
+                this.spawnRate = Math.floor(cw / this.baseSpeed / 2.2); 
+            }
+
+            update() {
+                // Difficulty Scaling: Speed increases, Gap shrinks
+                let currentSpeed = this.baseSpeed * speedMultiplier;
+                // Gap shrinks as score goes up, stopping at 15% of screen height
+                let currentGap = Math.max(ch * 0.15, this.baseGap - (score * ch * 0.003));
+
+                // Spawn new pipes
+                if (frames % Math.floor(this.spawnRate / speedMultiplier) === 0) {
+                    // Randomize gap position
+                    let minPipeHeight = ch * 0.1;
+                    let maxPos = ch - minPipeHeight - currentGap;
+                    let gapTop = Math.max(minPipeHeight, Math.random() * maxPos);
+                    
+                    // Advanced Difficulty: Introduce moving pipes after a score of 10
+                    let isMoving = score >= 10 && Math.random() > 0.6;
+                    let moveDir = Math.random() > 0.5 ? 1 : -1;
+
+                    this.pipes.push({
+                        x: cw,
+                        topBottom: gapTop,
+                        bottomTop: gapTop + currentGap,
+                        passed: false,
+                        isMoving: isMoving,
+                        moveDir: moveDir
+                    });
+                }
+
+                // Move and cleanup pipes
+                for (let i = this.pipes.length - 1; i >= 0; i--) {
+                    let p = this.pipes[i];
+                    p.x -= currentSpeed;
+                    
+                    // Moving pipe logic
+                    if (p.isMoving) {
+                        let moveSpeed = ch * 0.002 * speedMultiplier;
+                        p.topBottom += moveSpeed * p.moveDir;
+                        p.bottomTop += moveSpeed * p.moveDir;
+                        
+                        // Reverse direction if hitting bounds
+                        if (p.topBottom < ch * 0.05 || p.bottomTop > ch * 0.95) {
+                            p.moveDir *= -1;
+                        }
+                    }
+
+                    // Check Score
+                    if (p.x + this.width < ship.x && !p.passed) {
+                        score++;
+                        scoreDisplay.innerText = `SCORE: ${score}`;
+                        p.passed = true;
+                        playSound('score');
+
+                        // Increase difficulty by 10% every 10 points
+                        if (score % 10 === 0 && score > 0) {
+                            speedMultiplier *= 1.1;
+                            // Visual feedback for speed up
+                            hud.style.color = '#f0f';
+                            hud.style.textShadow = '0 0 20px #f0f';
+                            setTimeout(() => {
+                                hud.style.color = '#fff';
+                                hud.style.textShadow = '0 0 10px #0ff, 0 0 20px #0ff';
+                            }, 500);
+                        }
+                    }
+
+                    // Remove off-screen pipes
+                    if (p.x + this.width < 0) {
+                        this.pipes.splice(i, 1);
+                    }
+                }
+            }
+
+            draw() {
+                ctx.save();
+                this.pipes.forEach(p => {
+                    // Modern Pipe Styling: Change color if it's a moving pipe
+                    ctx.fillStyle = p.isMoving ? 'rgba(20, 10, 30, 0.9)' : 'rgba(10, 20, 30, 0.9)';
+                    let neonColor = p.isMoving ? '#ff0055' : '#00ffcc';
+                    
+                    ctx.strokeStyle = neonColor; 
+                    ctx.lineWidth = 2;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = neonColor;
+
+                    // Top Pipe
+                    ctx.fillRect(p.x, 0, this.width, p.topBottom);
+                    ctx.strokeRect(p.x, 0, this.width, p.topBottom);
+                    
+                    // Top Pipe Cap
+                    ctx.fillRect(p.x - 5, p.topBottom - 15, this.width + 10, 15);
+                    ctx.strokeRect(p.x - 5, p.topBottom - 15, this.width + 10, 15);
+
+                    // Bottom Pipe
+                    ctx.fillRect(p.x, p.bottomTop, this.width, ch - p.bottomTop);
+                    ctx.strokeRect(p.x, p.bottomTop, this.width, ch - p.bottomTop);
+
+                    // Bottom Pipe Cap
+                    ctx.fillRect(p.x - 5, p.bottomTop, this.width + 10, 15);
+                    ctx.strokeRect(p.x - 5, p.bottomTop, this.width + 10, 15);
+                    
+                    // Add interior glow lines for detail
+                    ctx.beginPath();
+                    ctx.moveTo(p.x + this.width/2, 0);
+                    ctx.lineTo(p.x + this.width/2, p.topBottom - 15);
+                    ctx.moveTo(p.x + this.width/2, p.bottomTop + 15);
+                    ctx.lineTo(p.x + this.width/2, ch);
+                    ctx.globalAlpha = 0.5;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1.0;
+                });
+                ctx.restore();
+            }
+
+            checkCollision(spaceship) {
+                // AABB Collision detection
+                for (let i = 0; i < this.pipes.length; i++) {
+                    let p = this.pipes[i];
+                    
+                    // Check if ship is within pipe's X coordinates
+                    if (spaceship.x + spaceship.radius > p.x && spaceship.x - spaceship.radius < p.x + this.width) {
+                        // Check if ship hits top or bottom pipe
+                        if (spaceship.y - spaceship.radius < p.topBottom || spaceship.y + spaceship.radius > p.bottomTop) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        }
+
+        class Starfield {
+            constructor() {
+                this.stars = [];
+                // Create multiple layers for Parallax effect
+                for(let i=0; i<150; i++) {
+                    this.stars.push({
+                        x: Math.random() * cw,
+                        y: Math.random() * ch,
+                        size: Math.random() * 2 + 0.5,
+                        speed: Math.random() * 2 + 0.2,
+                        layer: Math.random() > 0.8 ? 2 : 1 // Foreground vs background stars
+                    });
+                }
+            }
+            update() {
+                // Stars move faster as the game speeds up
+                let currentMultiplier = currentState === 'PLAYING' ? speedMultiplier : 0.3;
+                this.stars.forEach(s => {
+                    s.x -= s.speed * s.layer * currentMultiplier;
+                    if(s.x < 0) {
+                        s.x = cw;
+                        s.y = Math.random() * ch;
+                    }
+                });
+            }
+            draw() {
+                ctx.save();
+                this.stars.forEach(s => {
+                    ctx.globalAlpha = (s.size / 3) * (s.layer === 2 ? 1 : 0.5); // Foreground brighter
+                    ctx.fillStyle = s.layer === 2 ? '#0ff' : '#fff'; // Foreground slightly cyan
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.size, 0, Math.PI*2);
+                    ctx.fill();
+                });
+                ctx.restore();
+            }
+        }
+
+        const ship = new Spaceship();
+        const pipeMgr = new PipeManager();
+        const stars = new Starfield();
+        const hud = document.getElementById('hud');
+
+        function startGame() {
+            currentState = 'PLAYING';
+            ship.reset();
+            pipeMgr.reset();
+            score = 0;
+            frames = 0;
+            speedMultiplier = 1;
+            scoreDisplay.innerText = `SCORE: ${score}`;
+            
+            startScreen.classList.remove('active');
+            gameOverScreen.classList.remove('active');
+            hud.style.display = 'flex';
+            
+            ship.jump(); // Initial boost
+        }
+
+        function gameOver() {
+            currentState = 'GAMEOVER';
+            playSound('hit');
+            screenShakeFrames = 20; // Trigger screen shake
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('flappySpaceshipHighScore', highScore);
+                highScoreDisplay.innerText = `BEST: ${highScore}`;
+            }
+            finalScore.innerText = score;
+            gameOverScreen.classList.add('active');
+            hud.style.display = 'none';
+
+            // Create explosion particles
+            for(let i=0; i<30; i++) {
+                ship.particles.push({
+                    x: ship.x,
+                    y: ship.y,
+                    vx: (Math.random() - 0.5) * 15,
+                    vy: (Math.random() - 0.5) * 15,
+                    life: 1.0
+                });
+            }
+        }
+
+        function handleInput(e) {
+            // Prevent default behavior (like double-tap zoom on mobile or scrolling)
+            if (e.type !== 'keydown') e.preventDefault(); 
+            
+            // Initialize AudioContext on first user interaction if needed
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            if (currentState === 'PLAYING') {
+                if (e.type === 'keydown' && e.code !== 'Space') return;
+                ship.jump();
+                playSound('jump');
+            } else if (currentState === 'START') {
+                if (e.type === 'keydown' && e.code !== 'Space') return;
+                // Optional: Start on spacebar too, but handled via button right now
+            }
+        }
+
+        // Event Listeners
+        window.addEventListener('mousedown', handleInput, { passive: false });
+        window.addEventListener('touchstart', handleInput, { passive: false });
+        window.addEventListener('keydown', handleInput);
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        startBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startGame(); }, { passive: false });
+        restartBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startGame(); }, { passive: false });
+
+        function gameLoop() {
+            // Clear canvas with a very slight fade for motion blur
+            ctx.fillStyle = 'rgba(5, 5, 16, 0.8)';
+            ctx.fillRect(0, 0, cw, ch);
+
+            ctx.save();
+            
+            // Apply Screen Shake
+            if (screenShakeFrames > 0) {
+                let magnitude = (screenShakeFrames / 20) * 15;
+                let dx = (Math.random() - 0.5) * magnitude;
+                let dy = (Math.random() - 0.5) * magnitude;
+                ctx.translate(dx, dy);
+                screenShakeFrames--;
+            }
+
+            // Render Background
+            stars.update();
+            stars.draw();
+
+            if (currentState === 'PLAYING') {
+                pipeMgr.update();
+                pipeMgr.draw();
+                
+                ship.update();
+                ship.draw();
+
+                if (pipeMgr.checkCollision(ship)) {
+                    gameOver();
+                }
+
+                frames++;
+            } else if (currentState === 'GAMEOVER') {
+                pipeMgr.draw(); // Draw static pipes behind game over screen
+                
+                // Draw explosion
+                ctx.save();
+                for(let i = ship.particles.length - 1; i >= 0; i--) {
+                    let p = ship.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.02;
+                    ctx.globalAlpha = Math.max(0, p.life);
+                    // More explosive colors
+                    ctx.fillStyle = Math.random() > 0.5 ? '#ff0055' : '#ffaa00';
+                    ctx.beginPath();
+                    let explosionRadius = Math.max(0, ship.radius * 0.8 * p.life);
+                    ctx.arc(p.x, p.y, explosionRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                    if(p.life <= 0) ship.particles.splice(i, 1);
+                }
+                ctx.restore();
+            } else if (currentState === 'START') {
+                // Floating animation for ship on start screen
+                ship.y = ch / 2 + Math.sin(Date.now() * 0.003) * 15;
+                ship.draw();
+            }
+            
+            ctx.restore(); // Restore global context (removes shake)
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Initialize Loop
+        requestAnimationFrame(gameLoop);
+
+    </script>
+</body>
+</html>
